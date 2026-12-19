@@ -6,6 +6,7 @@
 <title>Legal English</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script src="questions.js"></script>
+<script src="readings.js"></script>
 <style>
 :root{--bg:var(--tg-theme-bg-color,#fff);--text:var(--tg-theme-text-color,#111);--hint:var(--tg-theme-hint-color,#888);--btn:var(--tg-theme-button-color,#2b6cb0);--btnt:var(--tg-theme-button-text-color,#fff);--sec:var(--tg-theme-secondary-bg-color,#f2f4f7)}
 *{box-sizing:border-box}
@@ -31,6 +32,8 @@ label{font-size:14px;font-weight:600}
 .big{font-size:42px;font-weight:700;text-align:center;margin:8px 0}
 .rev{font-size:14px;border-left:3px solid #e03131;padding:6px 10px;margin:8px 0}
 .rev.g{border-color:#2f9e44}
+.passage{white-space:pre-wrap;line-height:1.55;font-size:15px;max-height:45vh;overflow:auto}
+.rq{margin:16px 0 4px;font-weight:600}
 .hide{display:none}
 </style>
 </head>
@@ -60,6 +63,11 @@ label{font-size:14px;font-weight:600}
 <div class="hint">Har bir javobdan keyin darhol to'g'ri javob va izoh ko'rsatiladi.</div>
 <button class="ghost" onclick="start('practice')">Mashqni boshlash</button>
 </div>
+<div class="card">
+<b>📖 Reading</b>
+<div class="hint">Matnni o'qing va savollarga javob bering. Natija o'qituvchiga avtomatik yuboriladi.</div>
+<div id="rlist"></div>
+</div>
 <div class="hint" id="count"></div>
 </div>
 <div id="quiz" class="hide">
@@ -69,6 +77,14 @@ label{font-size:14px;font-weight:600}
 <div id="opts"></div>
 <div id="explain" class="hint" style="margin-top:10px"></div>
 <button id="next" onclick="next()">Keyingisi</button>
+</div>
+<div id="reading" class="hide">
+<div class="row"><span>📖 Reading</span><a style="color:var(--btn);cursor:pointer" onclick="show('home')">orqaga</a></div>
+<h1 id="rtitle"></h1>
+<div class="card passage" id="rtext"></div>
+<div id="rqs"></div>
+<div class="err" id="rerr"></div>
+<button id="rcheck" onclick="checkReading()">Tekshirish</button>
 </div>
 <div id="result" class="hide">
 <h1>Natija</h1>
@@ -86,10 +102,11 @@ let mode, list, i, answers, checked, me = null;
 const $ = id => document.getElementById(id);
 function store(k,v){try{v===undefined?v=localStorage.getItem(k):localStorage.setItem(k,v)}catch(e){}return v}
 try{ me = JSON.parse(store('lea_me')); }catch(e){}
+$('rlist').innerHTML = READINGS.length ? READINGS.map((r,k)=>`<button class="ghost" onclick="openReading(${k})">${esc(r.title)}</button>`).join('') : "<div class='hint'>Hozircha matn yo'q</div>";
 $('count').textContent = `Bazada ${QUESTIONS.length} ta savol bor.`;
 function shuffle(a){a=[...a];for(let k=a.length-1;k>0;k--){const j=Math.floor(Math.random()*(k+1));[a[k],a[j]]=[a[j],a[k]]}return a}
 function show(id){
-['reg','home','quiz','result'].forEach(x=>$(x).classList.toggle('hide',x!==id));scrollTo(0,0);
+['reg','home','quiz','reading','result'].forEach(x=>$(x).classList.toggle('hide',x!==id));scrollTo(0,0);
 if(id==='reg'&&me){$('fs').value=me.s;$('fn').value=me.n;$('fg').value=me.g}
 if(id==='home')$('who').textContent=`👤 ${me.s} ${me.n} · ${me.g}`;
 }
@@ -137,7 +154,7 @@ return;
 }
 if(++i<list.length) render(); else finish();
 }
-function finish(){
+function finish(isReading){
 const correct=list.filter((q,k)=>answers[k]===q.answer).length;
 const pct=Math.round(correct/list.length*100);
 $('score').textContent=`${correct} / ${list.length}`;
@@ -149,13 +166,37 @@ return `<div class="rev ${ok?'g':''}"><b>${k+1}. ${esc(q.q)}</b><br>`+(ok?`✅ $
 $('sendinfo').classList.toggle('hide', mode!=='test');
 show('result');
 if(mode!=='test') return;
-let w=list.filter((q,k)=>answers[k]!==q.answer).map(q=>[q.q.slice(0,90), q.options[q.answer].slice(0,70)]);
-const pack=()=>JSON.stringify({n:me.n, s:me.s, g:me.g, c:correct, t:list.length, p:pct, w});
+autoSend(correct, pct, list.filter((q,k)=>answers[k]!==q.answer).map(q=>[q.q.slice(0,90), q.options[q.answer].slice(0,70)]), isReading?{k:'r', rt:reading.title.slice(0,80)}:{k:'t'});
+}
+function autoSend(correct, pct, w, extra){
+const pack=()=>JSON.stringify({n:me.n, s:me.s, g:me.g, c:correct, t:list.length, p:pct, w, ...extra});
 while(new Blob([pack()]).size>4000 && w.length) w.pop();
 if(!tg || tg.platform==='unknown'){ $('sendinfo').textContent="Natijani yuborish uchun testni botdagi 'Testni ochish' tugmasi orqali oching."; return; }
 let s=4; $('sendinfo').textContent=`Natija ${s} soniyadan so'ng o'qituvchiga yuboriladi...`;
 const t=setInterval(()=>{ if(--s>0){ $('sendinfo').textContent=`Natija ${s} soniyadan so'ng o'qituvchiga yuboriladi...`; return; }
 clearInterval(t); try{ tg.sendData(pack()); }catch(e){ $('sendinfo').textContent="Natijani yuborib bo'lmadi. Testni botdagi 'Testni ochish' tugmasi orqali oching."; } },1000);
+}
+let reading;
+function openReading(k){
+reading=READINGS[k]; answers=[];
+$('rtitle').textContent=reading.title; $('rtext').textContent=reading.text; $('rerr').textContent='';
+$('rqs').innerHTML='';
+reading.questions.forEach((q,n)=>{
+const d=document.createElement('div'); d.innerHTML=`<div class="rq">${n+1}. ${esc(q.q)}</div>`;
+q.options.forEach((o,j)=>{const b=document.createElement('button'); b.className='opt'; b.textContent=o;
+b.onclick=()=>{ if(reading.done) return; answers[n]=j; [...d.querySelectorAll('.opt')].forEach((x,m)=>x.classList.toggle('sel',m===j)); };
+d.appendChild(b);});
+$('rqs').appendChild(d);
+});
+reading.done=false; show('reading');
+}
+function checkReading(){
+const qs=reading.questions;
+if(qs.some((q,n)=>answers[n]===undefined)){ $('rerr').textContent='Iltimos, hamma savollarga javob bering'; return; }
+reading.done=true;
+list=qs.map(q=>({q:q.q, options:q.options, answer:q.answer, explain:q.explain||''}));
+mode='test'; i=list.length;
+finish(true);
 }
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 </script>

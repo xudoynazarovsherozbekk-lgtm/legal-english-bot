@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Natijalar</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:var(--tg-theme-bg-color,#fff);--text:var(--tg-theme-text-color,#111);--hint:var(--tg-theme-hint-color,#888);--btn:var(--tg-theme-button-color,#2b6cb0);--btnt:var(--tg-theme-button-text-color,#fff);--sec:var(--tg-theme-secondary-bg-color,#f2f4f7)}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text)}
+.wrap{max-width:600px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:8px 0 4px}
+.hint{color:var(--hint);font-size:13px}
+.tabs{display:flex;gap:6px;margin:12px 0 8px;overflow-x:auto}
+.tab{flex:1;white-space:nowrap;border:1.5px solid var(--btn);color:var(--btn);border-radius:10px;padding:9px 10px;text-align:center;font-size:14px;cursor:pointer}
+.tab.on{background:var(--btn);color:var(--btnt)}
+select{width:100%;padding:11px;font-size:15px;border-radius:10px;border:1.5px solid var(--hint);background:var(--bg);color:var(--text)}
+.pyr{margin:18px 0 6px}
+.lvl{display:flex;justify-content:center;gap:6px;margin-bottom:6px}
+.blk{flex:0 1 150px;min-width:0;border-radius:12px;padding:8px 6px;text-align:center;background:var(--sec)}
+.blk .rk{font-weight:800;font-size:13px}
+.blk .nm{font-weight:600;font-size:13px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.blk .gr{font-size:11px;color:var(--hint)}
+.blk .sc{font-size:13px;font-weight:700;margin-top:2px}
+.p1{background:linear-gradient(160deg,#ffe58a,#f5c542);color:#4a3500;flex-basis:200px}
+.p1 .gr{color:#6b5300}
+.p2{background:linear-gradient(160deg,#eef0f3,#c9ced6);color:#2c3138}
+.p2 .gr{color:#4a5059}
+.p3{background:linear-gradient(160deg,#f6d2b4,#d99a66);color:#4a2808}
+.p3 .gr{color:#6b3e14}
+.list{margin-top:10px}
+.li{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid var(--sec);font-size:14px}
+.li .rk{width:28px;font-weight:700;color:var(--hint)}
+.li .nm{flex:1}
+.li .gr{font-size:12px;color:var(--hint)}
+.empty{text-align:center;padding:40px 0;color:var(--hint)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>🏆 Natijalar</h1>
+<div class="hint" id="upd">Yuklanmoqda...</div>
+<div class="tabs" id="tabs"></div>
+<select id="grp" onchange="draw()"></select>
+<div id="out"></div>
+</div>
+<script>
+const tg = window.Telegram?.WebApp; tg?.ready(); tg?.expand();
+const REPO = "xudoynazarovsherozbekk-lgtm/legal-english-bot";
+const TABS = [["all","Umumiy"],["Test","Test"],["Reading","Reading"],["Interaktiv","Interaktiv"]];
+let tab="all", users=[];
+const $ = id => document.getElementById(id);
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+$('tabs').innerHTML = TABS.map(([k,t])=>`<div class="tab" data-k="${k}" onclick="setTab('${k}')">${t}</div>`).join('');
+function setTab(k){ tab=k; document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.dataset.k===k)); draw(); }
+
+async function load(){
+  let j=null;
+  try{ const r=await fetch(`https://api.github.com/repos/${REPO}/contents/results.json?ref=data`,{headers:{Accept:'application/vnd.github.raw'},cache:'no-store'}); if(r.ok) j=await r.json(); }catch(e){}
+  if(!j){ try{ const r=await fetch(`https://raw.githubusercontent.com/${REPO}/data/results.json?t=${Date.now()}`); if(r.ok) j=await r.json(); }catch(e){} }
+  users = j ? Object.values(j.u||{}) : [];
+  const groups=[...new Set(users.map(u=>u.g))].sort();
+  $('grp').innerHTML = `<option value="">Barcha guruhlar</option>` + groups.map(g=>`<option>${esc(g)}</option>`).join('');
+  $('upd').textContent = j ? `Yangilandi: ${new Date().toLocaleTimeString('uz-UZ',{hour:'2-digit',minute:'2-digit'})}` : "Hozircha natijalar yo'q";
+  setTab(tab);
+}
+
+function draw(){
+  const g=$('grp').value;
+  const rows = users.filter(u=>!g||u.g===g).map(u=>{
+    let c=0,t=0;
+    for(const [k,[a,b]] of Object.entries(u.r||{})){ if(tab==='all'||k===tab||k.startsWith(tab+':')){ c+=a; t+=b; } }
+    return {n:u.n, g:u.g, c, t, p: t?Math.round(c/t*100):0};
+  }).filter(r=>r.t>0).sort((a,b)=>b.c-a.c||b.p-a.p||a.n.localeCompare(b.n));
+  if(!rows.length){ $('out').innerHTML="<div class='empty'>Bu bo'limda hali natija yo'q</div>"; return; }
+  let place=0, prev=null; rows.forEach((r,i)=>{ const key=r.c+'/'+r.p; if(key!==prev){ place=i+1; prev=key; } r.rk=place; });
+  const blk=r=>`<div class="blk ${r.rk<=3?'p'+r.rk:''}"><div class="rk">${r.rk===1?'🥇':r.rk===2?'🥈':r.rk===3?'🥉':''} ${r.rk}-o'rin</div><div class="nm">${esc(r.n)}</div><div class="gr">${esc(r.g)}</div><div class="sc">${r.c} ta · ${r.p}%</div></div>`;
+  let html='<div class="pyr">', i=0;
+  for(let size=1; size<=4 && i<rows.length; size++){ html+='<div class="lvl">'+rows.slice(i,i+size).map(blk).join('')+'</div>'; i+=size; }
+  html+='</div>';
+  if(i<rows.length) html+='<div class="list">'+rows.slice(i).map(r=>`<div class="li"><span class="rk">${r.rk}</span><span class="nm">${esc(r.n)}<br><span class="gr">${esc(r.g)}</span></span><b>${r.c} ta</b><span class="gr">${r.p}%</span></div>`).join('')+'</div>';
+  $('out').innerHTML=html;
+}
+load();
+</script>
+</body>
+</html>

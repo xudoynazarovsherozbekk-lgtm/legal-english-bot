@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Interaktiv topshiriqlar</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="tasks.js"></script>
+<style>
+:root{--bg:var(--tg-theme-bg-color,#fff);--text:var(--tg-theme-text-color,#111);--hint:var(--tg-theme-hint-color,#888);--btn:var(--tg-theme-button-color,#2b6cb0);--btnt:var(--tg-theme-button-text-color,#fff);--sec:var(--tg-theme-secondary-bg-color,#f2f4f7)}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text)}
+.wrap{max-width:560px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:8px 0 4px}
+.hint{color:var(--hint);font-size:14px}
+.card{background:var(--sec);border-radius:14px;padding:14px;margin:12px 0}
+button{width:100%;border:0;border-radius:12px;padding:14px;font-size:16px;margin-top:10px;cursor:pointer;background:var(--btn);color:var(--btnt)}
+button.ghost{background:transparent;color:var(--btn);border:1.5px solid var(--btn);text-align:left}
+input{width:100%;padding:13px;font-size:16px;border-radius:10px;border:1.5px solid var(--hint);background:var(--bg);color:var(--text);margin:6px 0 4px}
+label{font-size:14px;font-weight:600}
+.err{color:#e03131;font-size:14px;min-height:18px}
+.row{display:flex;justify-content:space-between;align-items:center;font-size:14px}
+.row a{color:var(--btn);cursor:pointer}
+.chip{display:inline-block;border:1.5px solid var(--hint);border-radius:10px;padding:9px 12px;margin:4px;font-size:15px;cursor:pointer;background:var(--bg);user-select:none}
+.chip.sel{border-color:var(--btn);background:color-mix(in srgb,var(--btn) 14%,var(--bg))}
+.chip.pair{border-color:var(--btn);border-style:dashed}
+.chip.used{opacity:.35;pointer-events:none}
+.chip.ok{border-color:#2f9e44;background:#e6f6ea;color:#1b5e20}
+.chip.bad{border-color:#e03131;background:#fdecec;color:#8a1c1c}
+.cols{display:grid;grid-template-columns:1fr 1.6fr;gap:6px}
+.cols .chip{display:block;margin:0 0 6px}
+.item{margin:14px 0}
+.item .s{font-weight:600;margin-bottom:4px}
+.built{min-height:46px;border-bottom:2px dashed var(--hint);padding:2px 0;margin-bottom:6px}
+.big{font-size:42px;font-weight:700;text-align:center;margin:8px 0}
+.tag{font-size:12px;color:var(--hint)}
+.hide{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div id="reg" class="hide">
+<h1>🧩 Interaktiv topshiriqlar</h1>
+<div class="hint">Boshlashdan oldin ma'lumotlaringizni kiriting</div>
+<div class="card">
+<label>Familiya</label><input id="fs" placeholder="Masalan: Karimov">
+<label>Ism</label><input id="fn" placeholder="Masalan: Aziz">
+<label>Guruh</label><input id="fg" placeholder="Masalan: BTB-3">
+<div class="err" id="ferr"></div>
+<button onclick="saveReg()">Davom etish</button>
+</div>
+</div>
+<div id="home" class="hide">
+<h1>🧩 Interaktiv topshiriqlar</h1>
+<div class="card row"><span id="who"></span><a onclick="show('reg')">o'zgartirish</a></div>
+<div id="tlist"></div>
+</div>
+<div id="task" class="hide">
+<div class="row"><span id="ttype"></span><a onclick="show('home')">orqaga</a></div>
+<h1 id="ttitle"></h1>
+<div class="hint" id="tinstr"></div>
+<div id="tbody"></div>
+<div class="err" id="terr"></div>
+<button id="tcheck" onclick="check()">Tekshirish</button>
+</div>
+<div id="result" class="hide">
+<h1>Natija</h1>
+<div class="big" id="score"></div>
+<div class="hint" id="pct" style="text-align:center"></div>
+<div class="card hint" id="sendinfo" style="text-align:center"></div>
+<button onclick="show('task')" class="ghost" style="text-align:center">Javoblarni ko'rish</button>
+<button onclick="show('home')">Bosh sahifa</button>
+</div>
+</div>
+<script>
+const tg = window.Telegram?.WebApp; tg?.ready(); tg?.expand();
+const $ = id => document.getElementById(id);
+const NAMES = {match:"🔗 Moslashtirish", fill:"✏️ Bo'sh joyni to'ldirish", tf:"✅ True / False", order:"🔀 Gap tuzish"};
+let me=null, task, st, done;
+function store(k,v){try{v===undefined?v=localStorage.getItem(k):localStorage.setItem(k,v)}catch(e){}return v}
+try{ me=JSON.parse(store('lea_me')); }catch(e){}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function shuffle(a){a=[...a];for(let k=a.length-1;k>0;k--){const j=Math.floor(Math.random()*(k+1));[a[k],a[j]]=[a[j],a[k]]}return a}
+function show(id){
+['reg','home','task','result'].forEach(x=>$(x).classList.toggle('hide',x!==id));scrollTo(0,0);
+if(id==='reg'&&me){$('fs').value=me.s;$('fn').value=me.n;$('fg').value=me.g}
+if(id==='home')$('who').textContent=`👤 ${me.s} ${me.n} · ${me.g}`;
+}
+function saveReg(){
+const s=$('fs').value.trim(), n=$('fn').value.trim(), g=$('fg').value.trim().toUpperCase().replace(/\s+/g,'');
+if(!s||!n||!g){$('ferr').textContent="Iltimos, hamma maydonlarni to'ldiring";return}
+me={s,n,g}; store('lea_me',JSON.stringify(me)); $('ferr').textContent=''; show('home');
+}
+$('tlist').innerHTML = TASKS.length ? TASKS.map((t,k)=>`<button class="ghost" onclick="openTask(${k})">${esc(t.title)}<br><span class="tag">${NAMES[t.type]||''} · ${t.items.length} ta</span></button>`).join('') : "<div class='card hint'>Hozircha topshiriqlar yo'q</div>";
+show(me?'home':'reg');
+
+function chip(text, cls=''){const c=document.createElement('span'); c.className='chip '+cls; c.textContent=text; return c;}
+function openTask(k){
+task=TASKS[k]; done=false; $('terr').textContent=''; $('tcheck').classList.remove('hide');
+$('ttitle').textContent=task.title; $('ttype').textContent=NAMES[task.type]; $('tinstr').textContent=task.instruction||'';
+const b=$('tbody'); b.innerHTML='';
+if(task.type==='match'){
+st={pairs:{}, left:null};
+const cols=document.createElement('div'); cols.className='cols';
+const L=document.createElement('div'), R=document.createElement('div');
+st.lchips=task.items.map((p,i)=>{const c=chip(p[0]); c.onclick=()=>{ if(done)return; if(st.pairs[i]!==undefined){ unpair(i); } st.left=i; st.lchips.forEach((x,j)=>x.classList.toggle('sel',j===i)); }; L.appendChild(c); return c;});
+st.rorder=shuffle(task.items.map((_,i)=>i));
+st.rchips={};
+st.rorder.forEach(i=>{const c=chip(task.items[i][1]); c.onclick=()=>{ if(done||st.left===null)return;
+ const l=st.left; st.pairs[l]=i; st.lchips[l].classList.remove('sel'); c.classList.add('used');
+ st.lchips[l].textContent=task.items[l][0]+' → '+(task.items[i][1].length>28?task.items[i][1].slice(0,28)+'…':task.items[i][1]);
+ st.lchips[l].classList.remove('used'); st.lchips[l].classList.add('pair'); st.left=null; };
+ st.rchips[i]=c; R.appendChild(c);});
+cols.append(L,R); b.appendChild(cols);
+b.insertAdjacentHTML('beforeend',"<div class='hint'>Avval chapdagi so'zni, keyin o'ngdagi ta'rifni bosing. Qayta bossangiz, juftlik bekor bo'ladi.</div>");
+} else if(task.type==='fill'){
+st={ans:{}};
+task.items.forEach((it,i)=>{const d=document.createElement('div'); d.className='item';
+ d.innerHTML=`<div class="s">${i+1}. ${esc(it.s).replace('___','<u>&nbsp;?&nbsp;</u>')}</div>`;
+ if(it.options){ shuffle(it.options).forEach(o=>{const c=chip(o); c.onclick=()=>{ if(done)return; st.ans[i]=o; [...d.querySelectorAll('.chip')].forEach(x=>x.classList.toggle('sel',x===c)); }; d.appendChild(c); }); }
+ else { const inp=document.createElement('input'); inp.placeholder="Javobni yozing"; inp.oninput=()=>st.ans[i]=inp.value; d.appendChild(inp); }
+ b.appendChild(d);});
+} else if(task.type==='tf'){
+st={ans:{}};
+task.items.forEach((it,i)=>{const d=document.createElement('div'); d.className='item'; d.innerHTML=`<div class="s">${i+1}. ${esc(it.s)}</div>`;
+ [['True',true],['False',false]].forEach(([t,v])=>{const c=chip(t); c.dataset.v=v; c.onclick=()=>{ if(done)return; st.ans[i]=v; [...d.querySelectorAll('.chip')].forEach(x=>x.classList.toggle('sel',x===c)); }; d.appendChild(c);});
+ b.appendChild(d);});
+} else if(task.type==='order'){
+st={built:{}};
+task.items.forEach((it,i)=>{const d=document.createElement('div'); d.className='item'; d.innerHTML=`<div class="s">${i+1}-gap</div>`;
+ const built=document.createElement('div'); built.className='built'; const pool=document.createElement('div');
+ st.built[i]=[];
+ shuffle(it.words.map((w,j)=>j)).forEach(j=>{const c=chip(it.words[j]); c.onclick=()=>{ if(done)return;
+  c.classList.add('used'); st.built[i].push(j); const bc=chip(it.words[j],'sel'); bc.onclick=()=>{ if(done)return; const p=st.built[i].indexOf(j); st.built[i].splice(p,1); bc.remove(); c.classList.remove('used'); }; built.appendChild(bc); };
+  pool.appendChild(c);});
+ d.append(built,pool); b.appendChild(d);});
+}
+show('task');
+}
+function unpair(l){ const r=st.pairs[l]; delete st.pairs[l]; st.lchips[l].textContent=task.items[l][0]; st.lchips[l].classList.remove('pair'); st.rchips[r].classList.remove('used'); }
+function norm(s){return String(s??'').trim().toLowerCase().replace(/\s+/g,' ')}
+
+function check(){
+const n=task.items.length; let res=[];
+if(task.type==='match'){ if(Object.keys(st.pairs).length<n) return err();
+ res=task.items.map((_,i)=>st.pairs[i]===i);
+ res.forEach((ok,i)=>{ st.lchips[i].classList.remove('sel','pair'); st.lchips[i].classList.add(ok?'ok':'bad'); if(!ok) st.lchips[i].textContent=task.items[i][0]+' → ✅ '+task.items[i][1]; });
+} else if(task.type==='fill'){ if(task.items.some((_,i)=>!norm(st.ans[i]))) return err();
+ res=task.items.map((it,i)=>norm(st.ans[i])===norm(it.a));
+ [...$('tbody').children].forEach((d,i)=>{ d.querySelectorAll('.chip').forEach(c=>{ if(norm(c.textContent)===norm(task.items[i].a)) c.classList.add('ok'); else if(c.classList.contains('sel')) c.classList.add('bad'); });
+  const inp=d.querySelector('input'); if(inp){ inp.style.borderColor=res[i]?'#2f9e44':'#e03131'; if(!res[i]) inp.insertAdjacentHTML('afterend',`<div class="hint">✅ ${esc(task.items[i].a)}</div>`);} });
+} else if(task.type==='tf'){ if(task.items.some((_,i)=>st.ans[i]===undefined)) return err();
+ res=task.items.map((it,i)=>st.ans[i]===it.a);
+ [...$('tbody').children].forEach((d,i)=>d.querySelectorAll('.chip').forEach(c=>{ if(String(task.items[i].a)===c.dataset.v) c.classList.add('ok'); else if(c.classList.contains('sel')) c.classList.add('bad'); }));
+} else if(task.type==='order'){ if(task.items.some((it,i)=>st.built[i].length<it.words.length)) return err();
+ res=task.items.map((it,i)=>st.built[i].map(j=>it.words[j]).join(' ')===it.words.join(' '));
+ [...$('tbody').children].forEach((d,i)=>{ d.querySelector('.built').style.borderColor=res[i]?'#2f9e44':'#e03131'; if(!res[i]) d.insertAdjacentHTML('beforeend',`<div class="hint">✅ ${esc(task.items[i].words.join(' '))}</div>`); });
+}
+done=true; $('terr').textContent=''; $('tcheck').classList.add('hide');
+const c=res.filter(Boolean).length, p=Math.round(c/n*100);
+$('score').textContent=`${c} / ${n}`;
+$('pct').textContent=`${p}% — ${p>=86?"A'lo":p>=71?'Yaxshi':p>=56?'Qoniqarli':'Yana mashq qiling'}`;
+show('result');
+send({n:me.n, s:me.s, g:me.g, c, t:n, p, w:[], k:'i', rt:task.title.slice(0,80)});
+}
+function err(){ $('terr').textContent='Iltimos, hamma topshiriqlarni bajaring'; }
+function send(data){
+if(!tg || tg.platform==='unknown'){ $('sendinfo').textContent="Natijani yuborish uchun botdagi 'Interaktiv topshiriqlar' tugmasi orqali oching."; return; }
+let s=4; const msg=()=>$('sendinfo').textContent=`Natija ${s} soniyadan so'ng o'qituvchiga yuboriladi...`; msg();
+const t=setInterval(()=>{ if(--s>0) return msg(); clearInterval(t);
+ try{ tg.sendData(JSON.stringify(data)); }catch(e){ $('sendinfo').textContent="Natijani yuborib bo'lmadi. Botdagi 'Interaktiv topshiriqlar' tugmasi orqali oching."; } },1000);
+}
+</script>
+</body>
+</html>

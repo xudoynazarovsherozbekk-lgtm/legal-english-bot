@@ -16,6 +16,11 @@ h1{font-size:22px;margin:8px 0 4px}
 .card{background:var(--sec);border-radius:14px;padding:16px;margin:12px 0}
 button{width:100%;border:0;border-radius:12px;padding:14px;font-size:16px;margin-top:10px;cursor:pointer;background:var(--btn);color:var(--btnt)}
 button.ghost{background:transparent;color:var(--btn);border:1.5px solid var(--btn)}
+input{width:100%;padding:13px;font-size:16px;border-radius:10px;border:1.5px solid var(--hint);background:var(--bg);color:var(--text);margin:6px 0 4px}
+label{font-size:14px;font-weight:600}
+.err{color:#e03131;font-size:14px;min-height:18px}
+.me{display:flex;justify-content:space-between;align-items:center;font-size:14px}
+.me a{color:var(--btn);cursor:pointer}
 .opt{background:var(--bg);color:var(--text);border:1.5px solid var(--hint);text-align:left}
 .opt.sel{border-color:var(--btn);background:color-mix(in srgb,var(--btn) 12%,var(--bg))}
 .opt.ok{border-color:#2f9e44;background:#e6f6ea;color:#1b5e20}
@@ -31,12 +36,23 @@ button.ghost{background:transparent;color:var(--btn);border:1.5px solid var(--bt
 </head>
 <body>
 <div class="wrap">
-<div id="home">
+<div id="reg" class="hide">
 <h1>⚖️ Legal English</h1>
-<div class="hint" id="hello">Bilimingizni sinab ko'ring</div>
+<div class="hint">Testni boshlashdan oldin ma'lumotlaringizni kiriting</div>
+<div class="card">
+<label>Familiya</label><input id="fs" placeholder="Masalan: Karimov">
+<label>Ism</label><input id="fn" placeholder="Masalan: Aziz">
+<label>Guruh</label><input id="fg" placeholder="Masalan: LEA-21">
+<div class="err" id="ferr"></div>
+<button onclick="saveReg()">Davom etish</button>
+</div>
+</div>
+<div id="home" class="hide">
+<h1>⚖️ Legal English</h1>
+<div class="card me"><span id="who"></span><a onclick="show('reg')">o'zgartirish</a></div>
 <div class="card">
 <b>📝 Test (30 ta savol)</b>
-<div class="hint">Javoblar oxirida tekshiriladi, natija o'qituvchiga yuboriladi.</div>
+<div class="hint">Javoblar oxirida tekshiriladi, natija o'qituvchiga avtomatik yuboriladi.</div>
 <button onclick="start('test')">Testni boshlash</button>
 </div>
 <div class="card">
@@ -58,22 +74,31 @@ button.ghost{background:transparent;color:var(--btn);border:1.5px solid var(--bt
 <h1>Natija</h1>
 <div class="big" id="score"></div>
 <div class="hint" id="pct" style="text-align:center"></div>
+<div class="card hint" id="sendinfo" style="text-align:center"></div>
 <div id="review"></div>
-<button id="send" onclick="sendResult()">📤 Natijani o'qituvchiga yuborish</button>
-<button class="ghost" onclick="home()">Bosh sahifa</button>
+<button class="ghost" onclick="show('home')">Bosh sahifa</button>
 </div>
 </div>
 <script>
 const tg = window.Telegram?.WebApp; tg?.ready(); tg?.expand();
 const TEST_SIZE = 30;
-let mode, list, i, answers, checked, lastResult;
+let mode, list, i, answers, checked, me = null;
 const $ = id => document.getElementById(id);
-const user = tg?.initDataUnsafe?.user;
-if (user) $('hello').textContent = `Salom, ${user.first_name}! Bilimingizni sinab ko'ring`;
+function store(k,v){try{v===undefined?v=localStorage.getItem(k):localStorage.setItem(k,v)}catch(e){}return v}
+try{ me = JSON.parse(store('lea_me')); }catch(e){}
 $('count').textContent = `Bazada ${QUESTIONS.length} ta savol bor.`;
 function shuffle(a){a=[...a];for(let k=a.length-1;k>0;k--){const j=Math.floor(Math.random()*(k+1));[a[k],a[j]]=[a[j],a[k]]}return a}
-function show(id){['home','quiz','result'].forEach(x=>$(x).classList.toggle('hide',x!==id));scrollTo(0,0)}
-function home(){show('home')}
+function show(id){
+['reg','home','quiz','result'].forEach(x=>$(x).classList.toggle('hide',x!==id));scrollTo(0,0);
+if(id==='reg'&&me){$('fs').value=me.s;$('fn').value=me.n;$('fg').value=me.g}
+if(id==='home')$('who').textContent=`👤 ${me.s} ${me.n} · ${me.g}`;
+}
+function saveReg(){
+const s=$('fs').value.trim(), n=$('fn').value.trim(), g=$('fg').value.trim().toUpperCase().replace(/\s+/g,'');
+if(!s||!n||!g){$('ferr').textContent="Iltimos, hamma maydonlarni to'ldiring";return}
+me={s,n,g}; store('lea_me',JSON.stringify(me)); $('ferr').textContent=''; show('home');
+}
+show(me?'home':'reg');
 function start(m){
 mode=m; i=0; answers=[];
 list=shuffle(QUESTIONS).slice(0, m==='test'?TEST_SIZE:QUESTIONS.length).map(q=>{
@@ -121,11 +146,17 @@ $('review').innerHTML = list.map((q,k)=>{
 const ok=answers[k]===q.answer;
 return `<div class="rev ${ok?'g':''}"><b>${k+1}. ${esc(q.q)}</b><br>`+(ok?`✅ ${esc(q.options[q.answer])}`:`❌ Sizning javob: ${esc(q.options[answers[k]]??'—')}<br>✅ To'g'ri: ${esc(q.options[q.answer])}`)+`</div>`;
 }).join('');
+$('sendinfo').classList.toggle('hide', mode!=='test');
 show('result');
-lastResult={mode, correct, total:list.length, pct};
-$('send').classList.toggle('hide', mode!=='test');
+if(mode!=='test') return;
+let w=list.filter((q,k)=>answers[k]!==q.answer).map(q=>[q.q.slice(0,90), q.options[q.answer].slice(0,70)]);
+const pack=()=>JSON.stringify({n:me.n, s:me.s, g:me.g, c:correct, t:list.length, p:pct, w});
+while(new Blob([pack()]).size>4000 && w.length) w.pop();
+if(!tg || tg.platform==='unknown'){ $('sendinfo').textContent="Natijani yuborish uchun testni botdagi 'Testni ochish' tugmasi orqali oching."; return; }
+let s=4; $('sendinfo').textContent=`Natija ${s} soniyadan so'ng o'qituvchiga yuboriladi...`;
+const t=setInterval(()=>{ if(--s>0){ $('sendinfo').textContent=`Natija ${s} soniyadan so'ng o'qituvchiga yuboriladi...`; return; }
+clearInterval(t); try{ tg.sendData(pack()); }catch(e){ $('sendinfo').textContent="Natijani yuborib bo'lmadi. Testni botdagi 'Testni ochish' tugmasi orqali oching."; } },1000);
 }
-function sendResult(){ try{ tg.sendData(JSON.stringify(lastResult)); }catch(e){ alert('Natijani faqat bot ichida yuborish mumkin'); } }
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 </script>
 </body>

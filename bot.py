@@ -11,13 +11,35 @@ bot = Bot(BOT_TOKEN)
 dp = Dispatcher()
 kb = ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text="Testni ochish", web_app=WebAppInfo(url=WEBAPP_URL))]], resize_keyboard=True)
 
+# guruh -> {"msg": xabar id, "rows": {user_id: (familiya ism, natija)}}
+groups = {}
+
+
+def group_text(g):
+    rows = sorted(groups[g]["rows"].values())
+    lines = [f"{k}. {name} - {res}" for k, (name, res) in enumerate(rows, 1)]
+    return f"Guruh: {g}\nIshlaganlar: {len(rows)} ta\n\n" + "\n".join(lines)
+
+
+async def send_group(g, new=False):
+    text = group_text(g)
+    info = groups[g]
+    if info["msg"] and not new:
+        try:
+            await bot.edit_message_text(text, chat_id=ADMIN_ID, message_id=info["msg"])
+            return
+        except Exception:
+            pass
+    m = await bot.send_message(ADMIN_ID, text)
+    info["msg"] = m.message_id
+
 
 @dp.message(CommandStart())
 async def start(m: Message):
     await m.answer(
         f"Assalomu alaykum, {m.from_user.first_name}!\n\n"
         "Legal English botga xush kelibsiz.\n"
-        "Test - 30 ta savol, natija o'qituvchiga yuboriladi.\n"
+        "Test - 30 ta savol, natija o'qituvchiga avtomatik yuboriladi.\n"
         "Mashq - har bir javobdan keyin izoh bilan.\n\n"
         "Boshlash uchun pastdagi 'Testni ochish' tugmasini bosing.",
         reply_markup=kb)
@@ -26,10 +48,28 @@ async def start(m: Message):
 @dp.message(F.web_app_data)
 async def result(m: Message):
     d = json.loads(m.web_app_data.data)
-    u = m.from_user
-    await m.answer(f"Natijangiz qabul qilindi: {d['correct']}/{d['total']} ({d['pct']}%)", reply_markup=kb)
+    name = f"{d['s']} {d['n']}".strip()
+    g = d["g"].strip().upper().replace(" ", "")
+    res = f"{d['c']}/{d['t']} ({d['p']}%)"
+
+    text = f"Natijangiz qabul qilindi va o'qituvchiga yuborildi.\n\n{name}, {g}\nNatija: {res}"
+    if d.get("w"):
+        text += "\n\nXato javoblar:\n" + "\n".join(f"- {q}\n  To'g'ri javob: {a}" for q, a in d["w"])
+    await m.answer(text[:4000], reply_markup=kb)
+
     if ADMIN_ID:
-        await bot.send_message(ADMIN_ID, f"Yangi natija\n{u.full_name} (@{u.username or '-'})\n{d['correct']}/{d['total']} - {d['pct']}%")
+        groups.setdefault(g, {"msg": None, "rows": {}})["rows"][m.from_user.id] = (name, res)
+        await send_group(g)
+
+
+@dp.message(Command("natijalar"))
+async def all_results(m: Message):
+    if m.from_user.id != ADMIN_ID:
+        return
+    if not groups:
+        return await m.answer("Hali natijalar yo'q.")
+    for g in sorted(groups):
+        await send_group(g, new=True)
 
 
 @dp.message(Command("myid"))

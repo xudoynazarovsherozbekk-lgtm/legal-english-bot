@@ -1,4 +1,5 @@
-import asyncio, json, os
+import asyncio, base64, hashlib, json, os
+import aiohttp
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command, CommandStart
 from aiogram.types import Message, KeyboardButton, ReplyKeyboardMarkup, WebAppInfo
@@ -12,7 +13,51 @@ dp = Dispatcher()
 kb = ReplyKeyboardMarkup(keyboard=[
     [KeyboardButton(text="Testni ochish", web_app=WebAppInfo(url=WEBAPP_URL))],
     [KeyboardButton(text="Interaktiv topshiriqlar", web_app=WebAppInfo(url=WEBAPP_URL + "interactive/"))],
+    [KeyboardButton(text="Natijalar", web_app=WebAppInfo(url=WEBAPP_URL + "results/"))],
 ], resize_keyboard=True)
+
+# Natijalar GitHub'dagi "data" branchidagi results.json fayliga saqlanadi
+GH_TOKEN = os.getenv("GITHUB_TOKEN")
+REPO = os.getenv("GITHUB_REPOSITORY")
+API = f"https://api.github.com/repos/{REPO}"
+HDR = {"Authorization": f"Bearer {GH_TOKEN}", "Accept": "application/vnd.github+json"}
+data = {"u": {}}
+data_sha = None
+save_lock = asyncio.Lock()
+
+
+async def load_data():
+    global data, data_sha
+    if not GH_TOKEN:
+        return
+    async with aiohttp.ClientSession(headers=HDR) as s:
+        r = await s.get(f"{API}/contents/results.json?ref=data")
+        if r.status == 200:
+            j = await r.json()
+            data = json.loads(base64.b64decode(j["content"]))
+            data_sha = j["sha"]
+            return
+        r = await s.get(f"{API}/git/ref/heads/data")
+        if r.status == 404:
+            main = await (await s.get(f"{API}/git/ref/heads/main")).json()
+            await s.post(f"{API}/git/refs", json={"ref": "refs/heads/data", "sha": main["object"]["sha"]})
+
+
+async def save_data():
+    global data_sha
+    if not GH_TOKEN:
+        return
+    async with save_lock:
+        body = {"message": "natijalar", "branch": "data",
+                "content": base64.b64encode(json.dumps(data, ensure_ascii=False).encode()).decode()}
+        if data_sha:
+            body["sha"] = data_sha
+        async with aiohttp.ClientSession(headers=HDR) as s:
+            r = await s.put(f"{API}/contents/results.json", json=body)
+            if r.status in (200, 201):
+                data_sha = (await r.json())["content"]["sha"]
+            else:
+                print("save failed", r.status, await r.text())
 
 # guruh -> {"msg": xabar id, "rows": {user_id: (familiya ism, natija)}}
 groups = {}
@@ -70,6 +115,17 @@ async def result(m: Message):
         groups.setdefault(key, {"msg": None, "rows": {}, "g": g, "label": label})["rows"][m.from_user.id] = (name, res)
         await send_group(key)
 
+    uid = hashlib.sha256(str(m.from_user.id).encode()).hexdigest()[:12]
+    kind = d.get("k") or "t"
+    act = "Test" if kind == "t" else f"{'Reading' if kind == 'r' else 'Interaktiv'}: {d.get('rt', '')}"
+    u = data["u"].setdefault(uid, {"r": {}})
+    u["n"], u["g"] = name, g
+    u["r"][act] = [d["c"], d["t"]]
+    try:
+        await save_data()
+    except Exception as e:
+        print("save error", e)
+
 
 @dp.message(Command("natijalar"))
 async def all_results(m: Message):
@@ -86,5 +142,13 @@ async def myid(m: Message):
     await m.answer(f"Sizning ID: {m.from_user.id}")
 
 
+async def main():
+    try:
+        await load_data()
+    except Exception as e:
+        print("load error", e)
+    await dp.start_polling(bot)
+
+
 if __name__ == "__main__":
-    asyncio.run(dp.start_polling(bot))
+    asyncio.run(main())

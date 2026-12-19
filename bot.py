@@ -15,10 +15,11 @@ kb = ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text="Testni ochish", web_app
 groups = {}
 
 
-def group_text(g):
-    rows = sorted(groups[g]["rows"].values())
+def group_text(key):
+    info = groups[key]
+    rows = sorted(info["rows"].values())
     lines = [f"{k}. {name} - {res}" for k, (name, res) in enumerate(rows, 1)]
-    return f"Guruh: {g}\nIshlaganlar: {len(rows)} ta\n\n" + "\n".join(lines)
+    return f"Guruh: {info['g']}\n{info['label']}\nIshlaganlar: {len(rows)} ta\n\n" + "\n".join(lines)
 
 
 async def send_group(g, new=False):
@@ -40,7 +41,8 @@ async def start(m: Message):
         f"Assalomu alaykum, {m.from_user.first_name}!\n\n"
         "Legal English botga xush kelibsiz.\n"
         "Test - 30 ta savol, natija o'qituvchiga avtomatik yuboriladi.\n"
-        "Mashq - har bir javobdan keyin izoh bilan.\n\n"
+        "Mashq - har bir javobdan keyin izoh bilan.\n"
+        "Reading - matnni o'qib, savollarga javob berasiz.\n\n"
         "Boshlash uchun pastdagi 'Testni ochish' tugmasini bosing.",
         reply_markup=kb)
 
@@ -58,8 +60,10 @@ async def result(m: Message):
     await m.answer(text[:4000], reply_markup=kb)
 
     if ADMIN_ID:
-        groups.setdefault(g, {"msg": None, "rows": {}})["rows"][m.from_user.id] = (name, res)
-        await send_group(g)
+        label = f"Reading: {d.get('rt', '')}" if d.get("k") == "r" else "Test"
+        key = f"{g} | {label}"
+        groups.setdefault(key, {"msg": None, "rows": {}, "g": g, "label": label})["rows"][m.from_user.id] = (name, res)
+        await send_group(key)
 
 
 @dp.message(Command("natijalar"))

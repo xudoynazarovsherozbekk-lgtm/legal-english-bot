@@ -9,7 +9,10 @@ ADMIN_ID = int(os.getenv("ADMIN_ID") or 0)
 
 bot = Bot(BOT_TOKEN)
 dp = Dispatcher()
-kb = ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text="Testni ochish", web_app=WebAppInfo(url=WEBAPP_URL))]], resize_keyboard=True)
+kb = ReplyKeyboardMarkup(keyboard=[
+    [KeyboardButton(text="Testni ochish", web_app=WebAppInfo(url=WEBAPP_URL))],
+    [KeyboardButton(text="Interaktiv topshiriqlar", web_app=WebAppInfo(url=WEBAPP_URL + "interactive/"))],
+], resize_keyboard=True)
 
 # guruh -> {"msg": xabar id, "rows": {user_id: (familiya ism, natija)}}
 groups = {}
@@ -42,8 +45,9 @@ async def start(m: Message):
         "Legal English botga xush kelibsiz.\n"
         "Test - 30 ta savol, natija o'qituvchiga avtomatik yuboriladi.\n"
         "Mashq - har bir javobdan keyin izoh bilan.\n"
-        "Reading - matnni o'qib, savollarga javob berasiz.\n\n"
-        "Boshlash uchun pastdagi 'Testni ochish' tugmasini bosing.",
+        "Reading - matnni o'qib, savollarga javob berasiz.\n"
+        "Interaktiv topshiriqlar - moslashtirish, bo'sh joy, True/False, gap tuzish.\n\n"
+        "Boshlash uchun pastdagi tugmalardan birini bosing.",
         reply_markup=kb)
 
 
@@ -60,7 +64,8 @@ async def result(m: Message):
     await m.answer(text[:4000], reply_markup=kb)
 
     if ADMIN_ID:
-        label = f"Reading: {d.get('rt', '')}" if d.get("k") == "r" else "Test"
+        kind = d.get("k")
+        label = f"Reading: {d.get('rt', '')}" if kind == "r" else f"Interaktiv: {d.get('rt', '')}" if kind == "i" else "Test"
         key = f"{g} | {label}"
         groups.setdefault(key, {"msg": None, "rows": {}, "g": g, "label": label})["rows"][m.from_user.id] = (name, res)
         await send_group(key)
